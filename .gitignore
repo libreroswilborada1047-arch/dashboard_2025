@@ -1,0 +1,28 @@
+# Node modules
+node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+
+# Temp/Backup folders
+dashboard-temp/
+*.tmp
+*.bak
+
+# Data (Optional: keeping process_data.py inputs hidden if they are too large)
+# xlsx a csv/
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+
+# OS files
+.DS_Store
+Thumbs.db

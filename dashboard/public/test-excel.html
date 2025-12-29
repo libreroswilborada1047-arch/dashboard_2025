@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba de Exportación Excel</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <h1>Prueba de Exportación Excel</h1>
+    <button onclick="testExport()">Descargar Excel de Prueba</button>
+    <div id="log" style="margin-top: 20px; white-space: pre-wrap; font-family: monospace;"></div>
+
+    <script>
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            logDiv.textContent += message + '\n';
+            console.log(message);
+        }
+
+        function testExport() {
+            try {
+                log('=== Iniciando prueba de exportación ===');
+                log('typeof XLSX: ' + typeof XLSX);
+                log('XLSX object keys: ' + Object.keys(XLSX).slice(0, 10).join(', '));
+                
+                const testData = [
+                    { Nombre: 'Producto 1', Precio: 1000, Stock: 50 },
+                    { Nombre: 'Producto 2', Precio: 2000, Stock: 30 },
+                    { Nombre: 'Producto 3', Precio: 1500, Stock: 40 }
+                ];
+                
+                log('Datos de prueba creados: ' + testData.length + ' filas');
+                
+                // Create workbook
+                log('Creando workbook...');
+                const wb = XLSX.utils.book_new();
+                log('Workbook creado OK');
+                
+                // Create worksheet
+                log('Convirtiendo datos a worksheet...');
+                const ws = XLSX.utils.json_to_sheet(testData);
+                log('Worksheet creado OK');
+                
+                // Add worksheet to workbook
+                log('Agregando worksheet al workbook...');
+                XLSX.utils.book_append_sheet(wb, ws, 'Prueba');
+                log('Worksheet agregado OK');
+                
+                // Write file
+                log('Escribiendo archivo...');
+                XLSX.writeFile(wb, 'prueba_excel.xlsx');
+                log('¡DESCARGA COMPLETADA! Verifica tu carpeta de descargas.');
+                
+            } catch (error) {
+                log('ERROR: ' + error.message);
+                log('Stack: ' + error.stack);
+            }
+        }
+    </script>
+</body>
+</html>
