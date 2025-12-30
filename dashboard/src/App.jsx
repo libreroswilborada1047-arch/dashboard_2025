@@ -23,64 +23,28 @@ function formatNumber(value) {
 
 function downloadExcel(data, filename) {
   if (!data || data.length === 0) {
-    console.warn('❌ No data to download')
     alert('No hay datos para exportar')
     return
   }
 
   try {
-    console.log('📊 Excel Export Started')
-    console.log('  - Data rows:', data.length)
-    console.log('  - Filename:', filename)
-    console.log('  - First row keys:', Object.keys(data[0]))
-
-    // Debug XLSX object structure
-    console.log('📦 XLSX Library Check:')
-    console.log('  - typeof XLSX:', typeof XLSX)
-    console.log('  - XLSX keys:', Object.keys(XLSX))
-
     // Handle different import structures (Vite/Rollup compatibility)
-    const xlsxUtils = XLSX.utils || (XLSX.default && XLSX.default.utils)
-    const xlsxWriteFile = XLSX.writeFile || (XLSX.default && XLSX.default.writeFile)
-
-    console.log('  - xlsxUtils found:', !!xlsxUtils)
-    console.log('  - xlsxWriteFile found:', !!xlsxWriteFile)
+    const xlsxUtils = XLSX.utils || XLSX.default?.utils
+    const xlsxWriteFile = XLSX.writeFile || XLSX.default?.writeFile
 
     if (!xlsxUtils || !xlsxWriteFile) {
-      console.error('❌ XLSX library not correctly loaded')
-      console.error('XLSX object:', XLSX)
-      alert('Error: La librería de Excel no se cargó correctamente.\n\nPor favor:\n1. Abre la consola del navegador (F12)\n2. Copia los mensajes de error\n3. Recarga la página (Ctrl+F5)')
+      console.error('XLSX library not correctly loaded', XLSX)
+      alert('Error: La librería de Excel no se cargó correctamente.')
       return
     }
 
-    console.log('✅ XLSX library loaded successfully')
-
-    // Create a new workbook
-    console.log('📝 Creating workbook...')
     const wb = xlsxUtils.book_new()
-    console.log('  ✓ Workbook created')
-
-    // Convert data to worksheet
-    console.log('📄 Converting data to worksheet...')
     const ws = xlsxUtils.json_to_sheet(data)
-    console.log('  ✓ Worksheet created')
-
-    // Add worksheet to workbook
-    console.log('📋 Adding worksheet to workbook...')
     xlsxUtils.book_append_sheet(wb, ws, 'Datos')
-    console.log('  ✓ Worksheet added')
-
-    // Generate Excel file and trigger download
-    console.log('💾 Triggering download...')
     xlsxWriteFile(wb, filename)
-    console.log('✅ DOWNLOAD TRIGGERED!')
-    console.log('👉 Check your Downloads folder for:', filename)
-
   } catch (error) {
-    console.error('❌ Export failed with error:')
-    console.error('  - Message:', error.message)
-    console.error('  - Stack:', error.stack)
-    alert('Error al exportar a Excel:\n' + error.message + '\n\nRevisa la consola del navegador (F12) para más detalles.')
+    console.error('Export failed:', error)
+    alert('Error al exportar a Excel: ' + error.message)
   }
 }
 
@@ -90,6 +54,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [minStockAge, setMinStockAge] = useState(365)
   const [topSellersLimit, setTopSellersLimit] = useState(10)
+  const [selectedMonth, setSelectedMonth] = useState('')
 
   useEffect(() => {
     fetch('/data.json')
@@ -97,6 +62,9 @@ function App() {
       .then(json => {
         setData(json)
         setLoading(false)
+        if (json.monthlySales && json.monthlySales.length > 0) {
+          setSelectedMonth(json.monthlySales[json.monthlySales.length - 1].month)
+        }
       })
       .catch(err => {
         console.error('Error loading data:', err)
@@ -116,7 +84,7 @@ function App() {
     return <div className="loading">Error cargando datos</div>
   }
 
-  const { kpis, monthlySales, topSellers, categories, publishers, stockProducts, stockControl } = data
+  const { kpis, monthlySales, topSellers, categories, suppliers, publishers, stockProducts, stockControl } = data
 
   // Filter dead stock and over stock based on the threshold
   const filteredDeadStock = stockControl ? stockControl.deadStock.filter(p => p.stockAge >= minStockAge) : []
@@ -196,7 +164,7 @@ function App() {
           </div>
 
           <div className="charts-section">
-            <div className="chart-card chart-full">
+            <div className="chart-card">
               <h3><TrendingUp className="icon" /> Tendencia de Ventas Mensuales</h3>
               <ResponsiveContainer width="100%" height={350}>
                 <AreaChart data={monthlyChartData}>
@@ -210,12 +178,12 @@ function App() {
                       <stop offset="95%" stopColor="#556b2f" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                  <XAxis dataKey="name" tick={{ fill: '#a0a0a0' }} />
-                  <YAxis yAxisId="left" tick={{ fill: '#a0a0a0' }} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fill: '#a0a0a0' }} tickFormatter={(v) => `$${(v / 1000000).toFixed(0)}M`} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(139,69,19,0.1)" />
+                  <XAxis dataKey="name" />
+                  <YAxis yAxisId="left" />
+                  <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `$${(v / 1000000).toFixed(0)}M`} />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
+                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border-color)' }}
                     formatter={(value, name) => [name === 'ingresos' ? formatCurrency(value) : formatNumber(value), name === 'ventas' ? 'Unidades' : 'Ingresos']}
                   />
                   <Legend />
@@ -223,6 +191,57 @@ function App() {
                   <Area yAxisId="right" type="monotone" dataKey="ingresos" stroke="#556b2f" fill="url(#colorIngresos)" name="Ingresos ($)" />
                 </AreaChart>
               </ResponsiveContainer>
+            </div>
+
+            <div className="chart-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem' }}>
+                <h3 style={{ margin: 0, border: 'none', padding: 0 }}><Award className="icon" /> Top 10 Mensual</h3>
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '20px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontFamily: 'Lato, sans-serif',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {monthlySales.map(m => (
+                    <option key={m.month} value={m.month}>
+                      {m.month.charAt(0).toUpperCase() + m.month.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="mini-table-container" style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                <table className="data-table mini-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Libro</th>
+                      <th style={{ textAlign: 'right' }}>Cant.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(monthlySales.find(m => m.month === selectedMonth)?.topSellers || []).map((p, i) => (
+                      <tr key={i}>
+                        <td>{i + 1}</td>
+                        <td>
+                          <div style={{ fontWeight: '600', fontSize: '0.85rem' }}>{p.title}</div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.author}</div>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: '700', color: 'var(--accent-primary)' }}>
+                          {p.quantity}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 
@@ -383,8 +402,8 @@ function App() {
               <div className="kpi-value accent">{formatNumber(categories.length)}</div>
             </div>
             <div className="kpi-card success">
-              <div className="kpi-label">Total Editoriales</div>
-              <div className="kpi-value">{formatNumber(publishers.length)}</div>
+              <div className="kpi-label">Total Proveedores</div>
+              <div className="kpi-value">{formatNumber(suppliers.length)}</div>
             </div>
             <div className="kpi-card warning">
               <div className="kpi-label">Cobertura de Stock</div>
@@ -416,50 +435,87 @@ function App() {
             </div>
 
             <div className="chart-card">
-              <h3><BookOpen className="icon" /> Stock por Editorial (Top 10)</h3>
+              <h3><Package className="icon" /> Stock por Proveedor (Top 10)</h3>
               <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={publishers.slice(0, 8)}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={100}
-                    dataKey="stock"
-                    nameKey="name"
-                    label={({ name, percent }) => `${name.substring(0, 12)}${name.length > 12 ? '...' : ''} (${(percent * 100).toFixed(0)}%)`}
-                    labelLine={false}
-                  >
-                    {publishers.slice(0, 8).map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
+                <BarChart data={suppliers.slice(0, 10)} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                  <XAxis type="number" tick={{ fill: '#a0a0a0' }} />
+                  <YAxis dataKey="name" type="category" width={150} tick={{ fill: '#a0a0a0', fontSize: 11 }} />
                   <Tooltip
                     contentStyle={{ backgroundColor: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                    formatter={(value) => [formatNumber(value), 'Unidades en Stock']}
+                    formatter={(value) => [formatNumber(value), 'Unidades']}
                   />
-                </PieChart>
+                  <Bar dataKey="stock" fill="#8b4513" radius={[0, 4, 4, 0]} />
+                </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           <div className="table-section">
-            <h3><Archive className="icon" style={{ verticalAlign: 'middle', marginRight: '8px' }} /> Detalle por Categoría</h3>
+            <h3 style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.5rem', marginBottom: '1rem' }}>
+              <Archive className="icon" style={{ verticalAlign: 'middle', marginRight: '8px' }} /> Detalle por Categoría & Top 10 Vendidos
+            </h3>
+            <div className="category-details">
+              {categories.slice(0, 20).map((c, i) => (
+                <div key={i} className="category-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: '12px', marginBottom: '1.5rem', border: '1px solid rgba(255,255,255,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                    <h4 style={{ margin: 0, color: '#deb887' }}>{c.name}</h4>
+                    <div style={{ display: 'flex', gap: '1.5rem', fontSize: '0.9rem' }}>
+                      <span><strong>{formatNumber(c.count)}</strong> Títulos</span>
+                      <span><strong>{formatNumber(c.stock)}</strong> Stock</span>
+                      <span><strong>{formatCurrency(c.value)}</strong> Valor</span>
+                    </div>
+                  </div>
+
+                  {c.topSellers && c.topSellers.length > 0 ? (
+                    <div className="mini-table-wrapper">
+                      <table className="mini-table" style={{ width: '100%', fontSize: '0.85rem', borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr style={{ textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                            <th style={{ padding: '4px' }}>Top 10 Vendidos</th>
+                            <th style={{ padding: '4px' }}>Autor</th>
+                            <th style={{ padding: '4px', textAlign: 'right' }}>Ventas (U)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {c.topSellers.map((ts, idx) => (
+                            <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                              <td style={{ padding: '4px' }}>{ts.title}</td>
+                              <td style={{ padding: '4px', opacity: 0.8 }}>{ts.author}</td>
+                              <td style={{ padding: '4px', textAlign: 'right', color: '#8fbc8f' }}>{formatNumber(ts.quantity)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p style={{ fontSize: '0.8rem', color: '#666', fontStyle: 'italic' }}>Sin ventas registradas en esta categoría</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="table-section" style={{ marginTop: '2rem' }}>
+            <h3><Package className="icon" style={{ verticalAlign: 'middle', marginRight: '8px' }} /> Detalle por Proveedor</h3>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Categoría</th>
+                  <th>Proveedor</th>
                   <th>Títulos</th>
-                  <th>Unidades en Stock</th>
-                  <th>Valor del Stock</th>
+                  <th>Unidades Stock</th>
+                  <th>Valor Stock</th>
+                  <th>Ventas (U)</th>
                 </tr>
               </thead>
               <tbody>
-                {categories.slice(0, 15).map((c, i) => (
+                {suppliers.slice(0, 20).map((s, i) => (
                   <tr key={i}>
-                    <td>{c.name}</td>
-                    <td>{formatNumber(c.count)}</td>
-                    <td>{formatNumber(c.stock)}</td>
-                    <td>{formatCurrency(c.value)}</td>
+                    <td>{s.name}</td>
+                    <td>{formatNumber(s.count)}</td>
+                    <td>{formatNumber(s.stock)}</td>
+                    <td>{formatCurrency(s.value)}</td>
+                    <td>{formatNumber(s.sales)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -557,7 +613,7 @@ function App() {
             </div>
 
             <div className="report-card" onClick={() => downloadExcel(
-              stockProducts.with(0, {}).map(p => ({
+              stockProducts.slice(0, 500).map(p => ({
                 ISBN: p.isbn,
                 Título: p.title,
                 Autor: p.author,
@@ -565,7 +621,7 @@ function App() {
                 Categoría: p.category,
                 'Precio (COP)': p.price,
                 'Stock Actual': p.stock
-              })).slice(1),
+              })),
               'reporte_inventario_completo.xlsx'
             )}>
               <h4><Archive size={18} /> Inventario Completo</h4>
@@ -603,7 +659,7 @@ function App() {
                 'Ventas Anuales': p.annualSales,
                 'Ventas Mensuales Promedio': p.monthlySalesRate,
                 'Meses de Inventario': p.monthsOfInventory,
-                'Días de Inventario': p.daysOfInventory
+                'Días en Stock': p.stockAge
               })),
               'reporte_sobre_stock.xlsx'
             )}>
@@ -623,7 +679,7 @@ function App() {
                 'Valor del Stock (COP)': p.stockValue,
                 'Ventas Anuales': p.annualSales,
                 'Meses de Inventario': p.monthsOfInventory,
-                'Días de Inventario': p.daysOfInventory
+                'Días en Stock': p.stockAge
               })),
               'reporte_stock_muerto.xlsx'
             )}>
@@ -644,7 +700,7 @@ function App() {
                 'Ventas Anuales': p.annualSales,
                 'Ventas Mensuales Promedio': p.monthlySalesRate,
                 'Meses de Inventario': p.monthsOfInventory,
-                'Días de Inventario': p.daysOfInventory
+                'Días en Stock': p.stockAge
               })),
               'reporte_bajo_stock.xlsx'
             )}>
@@ -653,8 +709,9 @@ function App() {
             </div>
           </div>
         </div>
-      )}
-    </div>
+      )
+      }
+    </div >
   )
 }
 

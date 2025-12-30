@@ -14,7 +14,7 @@ BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "dashboard" / "public"
 OUTPUT_FILE = DATA_DIR / "data.json"
 SALES_DIR = BASE_DIR / "xlsx a csv" / "xlsx a csv"
-STOCK_FILE = BASE_DIR / "xlsx a csv" / "stock dias 29122025.csv"
+STOCK_FILE = BASE_DIR / "xlsx a csv" / "stock 30122025.csv"
 
 MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 
           'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -52,7 +52,7 @@ def parse_stock_file():
         return products
     
     for row in rows:
-            if len(row) < 6:
+            if len(row) < 9:
                 continue
             
             # Skip empty rows or header-like rows
@@ -61,15 +61,21 @@ def parse_stock_file():
                 continue
             
             try:
+                # New format: ISBN[0], Title[1], Author[2], Editorial[3], Proveedor[4], Precio[5], Materia[6], Stock[7], DÃ­as[8]
+                supplier = row[4].strip() if len(row) > 4 else ''
+                if 'EMPAQUES Y CARTONES' in supplier.upper():
+                    continue
+                    
                 product = {
                     'isbn': isbn,
                     'title': row[1].strip() if len(row) > 1 else '',
                     'author': row[2].strip() if len(row) > 2 else '',
                     'publisher': row[3].strip() if len(row) > 3 else '',
-                    'price': parse_price(row[4]) if len(row) > 4 else 0,
-                    'category': row[5].strip() if len(row) > 5 else '',
-                    'stock': int(row[6]) if len(row) > 6 and row[6].strip().lstrip('-').isdigit() else 0,
-                    'age_days': int(row[7]) if len(row) > 7 and row[7].strip().isdigit() else 0,
+                    'supplier': supplier,
+                    'price': parse_price(row[5]) if len(row) > 5 else 0,
+                    'category': row[6].strip() if len(row) > 6 else '',
+                    'stock': int(row[7]) if len(row) > 7 and row[7].strip().lstrip('-').isdigit() else 0,
+                    'age_days': int(row[8]) if len(row) > 8 and row[8].strip().isdigit() else 0,
                 }
                 products.append(product)
             except (ValueError, IndexError) as e:
@@ -191,14 +197,11 @@ def main():
     total_stock = sum(p['stock'] for p in stock_data)
     total_stock_value = sum(p['stock'] * p['price'] for p in stock_data)
     
-    # Top sellers
+    # Top sellers and product lookup
     product_sales = {}
     
     # Create a lookup for stock metadata
     stock_lookup = {p['isbn']: p for p in stock_data if p['isbn']}
-    # Add code-based lookup as fallback
-    # In stock file, isbn is the first column, we don't have separate code
-    # But sales file has code as row[0]. Let's assume some ISBNs are codes.
     
     # Common non-product items to exclude from Top Sellers
     EXCLUDE_CODES = {'ENVIO', 'BOLSA', 'ENVÍO', 'BOLSAS', 'SEPARADOR', 'TOTAL', 'SUBTOTAL', 'DOMICILIO', 'PROPINA'}
@@ -210,47 +213,123 @@ def main():
         key = isbn or code
         title_check = sale['title'].upper()
         
-        # Skip if key is in exclusion list or obviously a summary row
-        # Also skip if title contains blacklisted terms
         if (key.upper() in EXCLUDE_CODES or 
             any(x in code.upper() for x in ['TOTAL', 'SUBTOTAL', 'RESUMEN']) or
             any(term in title_check for term in BLACKLIST_TERMS)):
             continue
             
         if key not in product_sales:
-            # Try to get metadata from stock if missing
             title = sale['title']
             author = sale['author']
+            publisher = sale['publisher']
+            category = 'Sin categoría'
+            supplier = 'Sin proveedor'
             
-            if (not title or not author) and key in stock_lookup:
+            if key in stock_lookup:
                 title = title or stock_lookup[key]['title']
                 author = author or stock_lookup[key]['author']
+                publisher = publisher or stock_lookup[key]['publisher']
+                category = stock_lookup[key]['category'] or category
+                supplier = stock_lookup[key]['supplier'] or supplier
                 
             product_sales[key] = {
                 'isbn': isbn,
                 'title': title,
                 'author': author,
+                'publisher': publisher,
+                'category': category,
+                'supplier': supplier,
                 'quantity': 0,
                 'total': 0
             }
         product_sales[key]['quantity'] += sale['quantity']
         product_sales[key]['total'] += sale['total']
     
-    # Final filter: Must have at least a title
-    top_sellers = [p for p in product_sales.values() if p['title']]
-    top_sellers = sorted(top_sellers, key=lambda x: x['quantity'], reverse=True)[:100]
+    # Sort top sellers
+    top_sellers_all = sorted([p for p in product_sales.values() if p['title']], key=lambda x: x['quantity'], reverse=True)
+    top_sellers = top_sellers_all[:100]
+
+    # Calculate Top Sellers PER MONTH
+    print("Calculating top sellers per month...")
+    monthly_top_sellers = {month: {} for month in MONTHS}
+    
+    for sale in all_sales:
+        month = sale['month']
+        isbn = sale['isbn']
+        code = sale['code']
+        key = isbn or code
+        title_check = sale['title'].upper()
+        
+        # Apply same filters as global top sellers
+        if (key.upper() in EXCLUDE_CODES or 
+            any(x in code.upper() for x in ['TOTAL', 'SUBTOTAL', 'RESUMEN']) or
+            any(term in title_check for term in BLACKLIST_TERMS)):
+            continue
+            
+        if key not in monthly_top_sellers[month]:
+            title = sale['title']
+            author = sale['author']
+            publisher = sale['publisher']
+            
+            if key in stock_lookup:
+                title = title or stock_lookup[key]['title']
+                author = author or stock_lookup[key]['author']
+                publisher = publisher or stock_lookup[key]['publisher']
+                
+            monthly_top_sellers[month][key] = {
+                'isbn': isbn,
+                'title': title,
+                'author': author,
+                'publisher': publisher,
+                'quantity': 0,
+                'total': 0
+            }
+        monthly_top_sellers[month][key]['quantity'] += sale['quantity']
+        monthly_top_sellers[month][key]['total'] += sale['total']
+
+    # Update monthly_summary with top sellers
+    for m in monthly_summary:
+        month_name = m['month']
+        # Filter products with actual titles
+        month_top = sorted([p for p in monthly_top_sellers[month_name].values() if p['title'].strip()], 
+                          key=lambda x: x['quantity'], reverse=True)[:10]
+        m['topSellers'] = month_top
     
     # Category breakdown (from stock)
     categories = {}
     for p in stock_data:
         cat = p['category'] or 'Sin categoría'
         if cat not in categories:
-            categories[cat] = {'count': 0, 'stock': 0, 'value': 0}
+            categories[cat] = {'count': 0, 'stock': 0, 'value': 0, 'sales': 0}
         categories[cat]['count'] += 1
         categories[cat]['stock'] += p['stock']
         categories[cat]['value'] += p['stock'] * p['price']
     
+    # Add top sellers per category
+    for cat in categories:
+        cat_top = [p for p in top_sellers_all if p['category'] == cat][:10]
+        categories[cat]['topSellers'] = cat_top
+        categories[cat]['sales'] = sum(p['quantity'] for p in top_sellers_all if p['category'] == cat)
+
     category_list = [{'name': k, **v} for k, v in sorted(categories.items(), key=lambda x: x[1]['stock'], reverse=True)]
+    
+    # Supplier breakdown
+    suppliers = {}
+    for p in stock_data:
+        sup = p['supplier'] or 'Sin proveedor'
+        if sup not in suppliers:
+            suppliers[sup] = {'count': 0, 'stock': 0, 'value': 0, 'sales': 0}
+        suppliers[sup]['count'] += 1
+        suppliers[sup]['stock'] += p['stock']
+        suppliers[sup]['value'] += p['stock'] * p['price']
+    
+    # Add sales to suppliers
+    for p_key, sale_data in product_sales.items():
+        sup = sale_data['supplier']
+        if sup in suppliers:
+            suppliers[sup]['sales'] += sale_data['quantity']
+
+    supplier_list = [{'name': k, **v} for k, v in sorted(suppliers.items(), key=lambda x: x[1]['stock'], reverse=True)]
     
     # Publisher breakdown
     publishers = {}
@@ -265,16 +344,7 @@ def main():
     publisher_list = [{'name': k, **v} for k, v in sorted(publishers.items(), key=lambda x: x[1]['stock'], reverse=True)[:15]]
     
     # Stock Control Analysis
-    # Build sales lookup by ISBN/code
-    sales_by_product = {}
-    for sale in all_sales:
-        key = sale['isbn'] or sale['code']
-        if key not in sales_by_product:
-            sales_by_product[key] = 0
-        sales_by_product[key] += sale['quantity']
-    
-    # Average monthly sales rate
-    avg_monthly_sales_rate = total_sales_qty / 12 if total_sales_qty else 0
+    sales_by_product = {k: v['quantity'] for k, v in product_sales.items()}
     
     over_stock = []
     dead_stock = []
@@ -284,30 +354,13 @@ def main():
     for product in stock_data:
         isbn = product['isbn']
         stock = product['stock']
-        
-        # Skip products with no stock
         if stock <= 0:
             continue
         
-        # Get annual sales for this product
         annual_sales = sales_by_product.get(isbn, 0)
         monthly_sales_rate = annual_sales / 12 if annual_sales else 0
-        
-        # Calculate months of inventory (stock coverage)
         months_of_inventory = stock / monthly_sales_rate if monthly_sales_rate > 0 else 9999
-        
-        # Get stock age
         stock_age = product.get('age_days', 0)
-
-        # Calculate days of inventory
-        daily_sales_rate = annual_sales / 365
-        if daily_sales_rate > 0:
-            days_of_inventory = round(stock / daily_sales_rate, 0)
-        else:
-            # If no sales, use the actual Stock Age 
-            days_of_inventory = stock_age
-
-        stock_value = stock * product['price']
         
         product_analysis = {
             'isbn': isbn,
@@ -315,32 +368,25 @@ def main():
             'author': product['author'],
             'category': product['category'],
             'publisher': product['publisher'],
+            'supplier': product['supplier'],
             'stock': stock,
             'price': product['price'],
-            'stockValue': stock_value,
+            'stockValue': stock * product['price'],
             'annualSales': annual_sales,
             'monthlySalesRate': round(monthly_sales_rate, 2),
             'monthsOfInventory': round(months_of_inventory, 1) if months_of_inventory < 9999 else "> 12",
-            'daysOfInventory': days_of_inventory,
             'stockAge': stock_age
         }
         
-        # Classification criteria:
-        # Dead Stock: No sales in the entire year
-        # We include all age ranges here so the frontend can filter by days
         if annual_sales == 0:
             dead_stock.append(product_analysis)
-        # Over-stock: More than 12 months of inventory
         elif months_of_inventory > 12:
             over_stock.append(product_analysis)
-        # Under-stock: Less than 2 months of inventory AND has sales
         elif months_of_inventory < 2 and monthly_sales_rate > 0:
             under_stock.append(product_analysis)
-        # Optimal: Between 2 and 12 months
         else:
             optimal_stock.append(product_analysis)
     
-    # Sort by stock value (highest impact first)
     over_stock = sorted(over_stock, key=lambda x: x['stockValue'], reverse=True)
     dead_stock = sorted(dead_stock, key=lambda x: x['stockValue'], reverse=True)
     under_stock = sorted(under_stock, key=lambda x: x['annualSales'], reverse=True)
@@ -357,7 +403,8 @@ def main():
         },
         'monthlySales': monthly_summary,
         'topSellers': top_sellers,
-        'categories': category_list[:15],
+        'categories': category_list[:20],
+        'suppliers': supplier_list[:20],
         'publishers': publisher_list,
         'stockControl': {
             'overStock': over_stock,
@@ -369,9 +416,10 @@ def main():
             'overStockValue': sum(p['stockValue'] for p in over_stock),
             'deadStockValue': sum(p['stockValue'] for p in dead_stock),
         },
-        'stockProducts': stock_data[:500],  # Limit for performance
-        'allSales': all_sales[:1000],  # Limit for performance
+        'stockProducts': stock_data[:500],
+        'allSales': all_sales[:1000],
     }
+
     
     # Ensure output directory exists
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)

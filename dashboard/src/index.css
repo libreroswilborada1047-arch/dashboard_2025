@@ -433,3 +433,48 @@ body {
   border-radius: 8px !important;
   box-shadow: var(--shadow-soft) !important;
 }
+
+/* Category & Supplier Details */
+.category-details {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+.category-card {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: var(--shadow-soft) !important;
+  transition: all 0.3s ease;
+}
+
+.category-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover) !important;
+  border-color: var(--accent-primary) !important;
+}
+
+.mini-table th {
+  background: var(--bg-secondary) !important;
+  color: var(--text-secondary) !important;
+  font-size: 0.75rem !important;
+  padding: 8px !important;
+}
+
+.mini-table td {
+  padding: 8px !important;
+  border-bottom: 1px solid var(--border-color) !important;
+}
+
+.mini-table tr:hover td {
+  background: var(--bg-card-hover) !important;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .category-card>div:first-child {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 0.5rem;
+  }
+}
